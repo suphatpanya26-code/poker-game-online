@@ -1,0 +1,618 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เกมเดิมพันชิปออนไลน์</title>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        .game-section {
+            margin: 20px 0;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        button {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+            transform: none;
+        }
+        input {
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            font-size: 16px;
+            margin: 5px;
+        }
+        input::placeholder {
+            color: rgba(255, 255, 255, 0.7);
+        }
+        .players-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        .player-card {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+        .player-card.current-turn {
+            border-color: #ffd700;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+        }
+        .player-card.winner {
+            border-color: #00ff88;
+            background: rgba(0, 255, 136, 0.2);
+        }
+        .pot-display {
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            background: rgba(255, 215, 0, 0.2);
+            padding: 20px;
+            border-radius: 15px;
+            margin: 20px 0;
+            border: 2px solid #ffd700;
+        }
+        .actions-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin: 20px 0;
+        }
+        .status-message {
+            background: rgba(0, 255, 136, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+            text-align: center;
+            font-weight: bold;
+        }
+        .error-message {
+            background: rgba(255, 107, 107, 0.3);
+            color: #ff6b6b;
+        }
+        #roomCode {
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            background: rgba(255, 215, 0, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 style="text-align: center; margin-bottom: 30px;">🎰 เกมเดิมพันชิปออนไลน์</h1>
+        
+        <!-- Room Setup Section -->
+        <div class="game-section" id="setupSection">
+            <h3>🏠 ตั้งค่าห้อง</h3>
+            <input type="text" id="playerNameInput" placeholder="ชื่อผู้เล่น" maxlength="20">
+            <button onclick="createRoom()">สร้างห้องใหม่</button>
+            <br>
+            <input type="text" id="roomCodeInput" placeholder="รหัสห้อง" maxlength="6">
+            <button onclick="joinRoom()">เข้าร่วมห้อง</button>
+        </div>
+
+        <!-- Room Info -->
+        <div id="roomInfo" class="game-section" style="display: none;">
+            <div id="roomCode"></div>
+            <button onclick="copyRoomCode()">📋 คัดลอกรหัสห้อง</button>
+            <button onclick="leaveRoom()">🚪 ออกจากห้อง</button>
+        </div>
+
+        <!-- Game State -->
+        <div id="gameSection" class="game-section" style="display: none;">
+            <div class="pot-display">
+                💰 พ็อต: <span id="potAmount">0</span> ชิป
+            </div>
+            
+            <div id="playersContainer" class="players-grid"></div>
+            
+            <div id="gameControls" style="display: none;">
+                <h4>🎮 การเล่น</h4>
+                <button onclick="startNewRound()">🎯 เริ่มรอบใหม่</button>
+                <button onclick="endRound()">🏁 จบรอบ</button>
+                
+                <div class="actions-container" id="playerActions" style="display: none;">
+                    <input type="number" id="betAmount" placeholder="จำนวนชิป" min="1" max="1000">
+                    <button onclick="playerAction('bet')">💰 Bet</button>
+                    <button onclick="playerAction('call')">✅ Call</button>
+                    <button onclick="playerAction('raise')">⬆️ Raise</button>
+                    <button onclick="playerAction('allin')">🔥 All-In</button>
+                    <button onclick="playerAction('pass')">❌ Pass</button>
+                </div>
+            </div>
+            
+            <div id="statusMessage" class="status-message" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        // ⚠️ CODE REVIEW IMPROVEMENTS ⚠️
+        
+        // 1. SECURITY: Use environment variables for production
+        // 🔥 ใส่ Firebase Config จริงของคุณที่นี่
+        const firebaseConfig = {
+            apiKey: "AIzaSyAXKClGOxA-aCRje_0pV-Lpn9DV0reCSMg",
+            authDomain: "poker-74deb.firebaseapp.com",
+            databaseURL: "https://poker-74deb-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "poker-74deb",
+            storageBucket: "poker-74deb.firebasestorage.app",
+            messagingSenderId: "533434974203",
+            appId: "1:533434974203:web:53258fa15c37308389555e",
+            measurementId: "G-TNC90RLCLD"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        
+        // ✅ IMPROVED: Global state management
+        let currentRoom = null;
+        let currentPlayer = null;
+        let gameState = {
+            players: {},
+            pot: 0,
+            round: 1,
+            isActive: false,
+            currentTurn: 0,
+            lastBet: 0,
+            winner: null
+        };
+
+        // ✅ IMPROVED: Better room code generation with collision checking
+        async function createRoom() {
+            const playerName = document.getElementById('playerNameInput').value.trim();
+            if (!playerName) {
+                showMessage('กรุณาใส่ชื่อผู้เล่น', 'error');
+                return;
+            }
+
+            let roomCode;
+            let isUnique = false;
+            let attempts = 0;
+            
+            // Generate unique room code
+            while (!isUnique && attempts < 10) {
+                roomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+                const roomSnapshot = await database.ref('rooms/' + roomCode).once('value');
+                if (!roomSnapshot.exists()) {
+                    isUnique = true;
+                }
+                attempts++;
+            }
+
+            if (!isUnique) {
+                showMessage('ไม่สามารถสร้างห้องได้ กรุณาลองใหม่', 'error');
+                return;
+            }
+
+            const playerId = generatePlayerId();
+            const roomRef = database.ref('rooms/' + roomCode);
+            
+            // ✅ IMPROVED: Better database structure
+            await roomRef.set({
+                host: playerId,
+                createdAt: firebase.database.ServerValue.TIMESTAMP,
+                players: {
+                    [playerId]: {
+                        id: playerId,
+                        name: playerName,
+                        chips: 1000,
+                        bet: 0,
+                        action: null,
+                        isActive: true,
+                        stats: { wins: 0, totalGames: 0 }
+                    }
+                },
+                gameState: {
+                    pot: 0,
+                    round: 1,
+                    isActive: false,
+                    currentTurn: 0,
+                    lastBet: 0,
+                    winner: null,
+                    actions: []
+                }
+            });
+
+            currentRoom = roomCode;
+            currentPlayer = playerId;
+            joinRoomSuccess(roomCode);
+            showMessage('สร้างห้องสำเร็จ!', 'success');
+        }
+
+        // ✅ IMPROVED: Enhanced join room with validation
+        async function joinRoom() {
+            const roomCode = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+            const playerName = document.getElementById('playerNameInput').value.trim();
+            
+            if (!roomCode || !playerName) {
+                showMessage('กรุณาใส่รหัสห้องและชื่อผู้เล่น', 'error');
+                return;
+            }
+
+            try {
+                const roomSnapshot = await database.ref('rooms/' + roomCode).once('value');
+                if (!roomSnapshot.exists()) {
+                    showMessage('ไม่พบห้อง', 'error');
+                    return;
+                }
+
+                const roomData = roomSnapshot.val();
+                const playerCount = Object.keys(roomData.players || {}).length;
+                
+                if (playerCount >= 8) {
+                    showMessage('ห้องเต็มแล้ว (สูงสุด 8 คน)', 'error');
+                    return;
+                }
+
+                const playerId = generatePlayerId();
+                const playerRef = database.ref('rooms/' + roomCode + '/players/' + playerId);
+                
+                await playerRef.set({
+                    id: playerId,
+                    name: playerName,
+                    chips: 1000,
+                    bet: 0,
+                    action: null,
+                    isActive: true,
+                    stats: { wins: 0, totalGames: 0 },
+                    joinedAt: firebase.database.ServerValue.TIMESTAMP
+                });
+
+                currentRoom = roomCode;
+                currentPlayer = playerId;
+                joinRoomSuccess(roomCode);
+                showMessage('เข้าร่วมห้องสำเร็จ!', 'success');
+                
+            } catch (error) {
+                console.error('Join room error:', error);
+                showMessage('เกิดข้อผิดพลาดในการเข้าร่วม', 'error');
+            }
+        }
+
+        // ✅ IMPROVED: Complete game logic implementation
+        async function startNewRound() {
+            if (!currentRoom || !currentPlayer) return;
+            
+            try {
+                const roomRef = database.ref('rooms/' + currentRoom + '/gameState');
+                await roomRef.update({
+                    isActive: true,
+                    pot: 0,
+                    currentTurn: 0,
+                    lastBet: 0,
+                    winner: null,
+                    round: gameState.round + 1
+                });
+
+                // Reset all players for new round
+                const playersRef = database.ref('rooms/' + currentRoom + '/players');
+                const playersSnapshot = await playersRef.once('value');
+                const players = playersSnapshot.val();
+                
+                for (let playerId in players) {
+                    await playersRef.child(playerId).update({
+                        bet: 0,
+                        action: null,
+                        isActive: players[playerId].chips > 0
+                    });
+                }
+
+                showMessage('เริ่มรอบใหม่แล้ว!', 'success');
+            } catch (error) {
+                console.error('Start round error:', error);
+                showMessage('เกิดข้อผิดพลาด', 'error');
+            }
+        }
+
+        // ✅ IMPROVED: Random winner selection with fair algorithm
+        async function endRound() {
+            if (!currentRoom) return;
+
+            try {
+                const roomSnapshot = await database.ref('rooms/' + currentRoom).once('value');
+                const roomData = roomSnapshot.val();
+                const players = roomData.players;
+                
+                // Find active players who made bets
+                const activePlayers = Object.values(players).filter(p => 
+                    p.isActive && p.bet > 0
+                );
+
+                if (activePlayers.length === 0) {
+                    showMessage('ไม่มีผู้เล่นเดิมพัน', 'error');
+                    return;
+                }
+
+                // ✅ IMPROVED: Weighted random selection based on bet amount
+                const totalBets = activePlayers.reduce((sum, p) => sum + p.bet, 0);
+                let random = Math.random() * totalBets;
+                let winner = null;
+
+                for (let player of activePlayers) {
+                    random -= player.bet;
+                    if (random <= 0) {
+                        winner = player;
+                        break;
+                    }
+                }
+
+                if (!winner) winner = activePlayers[0]; // Fallback
+
+                // Award pot to winner
+                const pot = roomData.gameState.pot || totalBets;
+                await database.ref('rooms/' + currentRoom + '/players/' + winner.id).update({
+                    chips: winner.chips + pot,
+                    'stats/wins': (winner.stats?.wins || 0) + 1,
+                    'stats/totalGames': (winner.stats?.totalGames || 0) + 1
+                });
+
+                // Update other players' stats
+                for (let player of activePlayers) {
+                    if (player.id !== winner.id) {
+                        await database.ref('rooms/' + currentRoom + '/players/' + player.id + '/stats').update({
+                            totalGames: (player.stats?.totalGames || 0) + 1
+                        });
+                    }
+                }
+
+                // Update game state
+                await database.ref('rooms/' + currentRoom + '/gameState').update({
+                    winner: winner.id,
+                    isActive: false,
+                    pot: 0
+                });
+
+                showMessage(`🎉 ${winner.name} ชนะรอบนี้! (+${pot} ชิป)`, 'success');
+
+            } catch (error) {
+                console.error('End round error:', error);
+                showMessage('เกิดข้อผิดพลาด', 'error');
+            }
+        }
+
+        // ✅ IMPROVED: Complete player action system
+        async function playerAction(action) {
+            if (!currentRoom || !currentPlayer) return;
+
+            try {
+                const betAmount = parseInt(document.getElementById('betAmount').value) || 0;
+                const roomSnapshot = await database.ref('rooms/' + currentRoom).once('value');
+                const roomData = roomSnapshot.val();
+                const player = roomData.players[currentPlayer];
+                
+                if (!player || !roomData.gameState.isActive) {
+                    showMessage('ไม่สามารถทำได้ในขณะนี้', 'error');
+                    return;
+                }
+
+                let updateData = { action: action };
+                let newChips = player.chips;
+                let newBet = player.bet;
+
+                switch (action) {
+                    case 'bet':
+                        if (betAmount <= 0 || betAmount > player.chips) {
+                            showMessage('จำนวนชิปไม่ถูกต้อง', 'error');
+                            return;
+                        }
+                        newChips -= betAmount;
+                        newBet += betAmount;
+                        break;
+                        
+                    case 'call':
+                        const callAmount = Math.min(gameState.lastBet - player.bet, player.chips);
+                        newChips -= callAmount;
+                        newBet += callAmount;
+                        break;
+                        
+                    case 'raise':
+                        if (betAmount <= gameState.lastBet) {
+                            showMessage('ต้อง Raise มากกว่าเดิมพันสูงสุด', 'error');
+                            return;
+                        }
+                        const raiseAmount = betAmount - player.bet;
+                        if (raiseAmount > player.chips) {
+                            showMessage('ชิปไม่พอ', 'error');
+                            return;
+                        }
+                        newChips -= raiseAmount;
+                        newBet = betAmount;
+                        break;
+                        
+                    case 'allin':
+                        newBet += newChips;
+                        newChips = 0;
+                        break;
+                        
+                    case 'pass':
+                        updateData.isActive = false;
+                        break;
+                }
+
+                updateData.chips = newChips;
+                updateData.bet = newBet;
+
+                await database.ref('rooms/' + currentRoom + '/players/' + currentPlayer).update(updateData);
+
+                // Update pot and last bet
+                if (action !== 'pass') {
+                    const newPot = (roomData.gameState.pot || 0) + (newBet - player.bet);
+                    const lastBet = Math.max(gameState.lastBet, newBet);
+                    
+                    await database.ref('rooms/' + currentRoom + '/gameState').update({
+                        pot: newPot,
+                        lastBet: lastBet
+                    });
+                }
+
+                document.getElementById('betAmount').value = '';
+                showMessage(`ทำการ ${action} แล้ว`, 'success');
+
+            } catch (error) {
+                console.error('Player action error:', error);
+                showMessage('เกิดข้อผิดพลาด', 'error');
+            }
+        }
+
+        // ✅ IMPROVED: Real-time room listener with error handling
+        function listenToRoom(roomCode) {
+            const roomRef = database.ref('rooms/' + roomCode);
+            
+            roomRef.on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    gameState = { ...gameState, ...data.gameState };
+                    updateUI(data);
+                } else {
+                    showMessage('ห้องถูกลบแล้ว', 'error');
+                    leaveRoom();
+                }
+            }, (error) => {
+                console.error('Listen error:', error);
+                showMessage('เชื่อมต่อขาดหาย', 'error');
+            });
+        }
+
+        // ✅ NEW: UI Management Functions
+        function joinRoomSuccess(roomCode) {
+            document.getElementById('setupSection').style.display = 'none';
+            document.getElementById('roomInfo').style.display = 'block';
+            document.getElementById('gameSection').style.display = 'block';
+            document.getElementById('gameControls').style.display = 'block';
+            document.getElementById('roomCode').innerHTML = `🏠 รหัสห้อง: <strong>${roomCode}</strong>`;
+            
+            listenToRoom(roomCode);
+        }
+
+        function updateUI(roomData) {
+            // Update pot
+            document.getElementById('potAmount').textContent = roomData.gameState.pot || 0;
+            
+            // Update players
+            const playersContainer = document.getElementById('playersContainer');
+            playersContainer.innerHTML = '';
+            
+            const players = Object.values(roomData.players || {});
+            players.forEach((player, index) => {
+                const playerDiv = document.createElement('div');
+                playerDiv.className = 'player-card';
+                
+                if (roomData.gameState.winner === player.id) {
+                    playerDiv.classList.add('winner');
+                }
+                
+                const winRate = player.stats?.totalGames > 0 
+                    ? ((player.stats.wins / player.stats.totalGames) * 100).toFixed(1)
+                    : '0.0';
+                
+                playerDiv.innerHTML = `
+                    <h4>${player.name} ${player.id === currentPlayer ? '(คุณ)' : ''}</h4>
+                    <div>💰 ชิป: ${player.chips}</div>
+                    <div>🎯 เดิมพัน: ${player.bet || 0}</div>
+                    <div>📊 ชนะ: ${player.stats?.wins || 0}/${player.stats?.totalGames || 0} (${winRate}%)</div>
+                    <div>🎮 สถานะ: ${player.action || 'รอ'}</div>
+                `;
+                
+                playersContainer.appendChild(playerDiv);
+            });
+
+            // Show/hide player actions
+            const canAct = roomData.gameState.isActive && 
+                          roomData.players[currentPlayer]?.isActive;
+            document.getElementById('playerActions').style.display = canAct ? 'block' : 'none';
+        }
+
+        function showMessage(message, type = 'success') {
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.textContent = message;
+            statusDiv.className = `status-message ${type === 'error' ? 'error-message' : ''}`;
+            statusDiv.style.display = 'block';
+            
+            setTimeout(() => {
+                statusDiv.style.display = 'none';
+            }, 3000);
+        }
+
+        function copyRoomCode() {
+            navigator.clipboard.writeText(currentRoom).then(() => {
+                showMessage('คัดลอกรหัสห้องแล้ว!', 'success');
+            });
+        }
+
+        function leaveRoom() {
+            if (currentRoom && currentPlayer) {
+                database.ref('rooms/' + currentRoom + '/players/' + currentPlayer).remove();
+            }
+            
+            currentRoom = null;
+            currentPlayer = null;
+            
+            document.getElementById('setupSection').style.display = 'block';
+            document.getElementById('roomInfo').style.display = 'none';
+            document.getElementById('gameSection').style.display = 'none';
+            
+            showMessage('ออกจากห้องแล้ว', 'success');
+        }
+
+        function generatePlayerId() {
+            return Date.now().toString() + Math.random().toString(36).substring(2);
+        }
+
+        // ✅ IMPROVED: Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (currentRoom && currentPlayer) {
+                database.ref('rooms/' + currentRoom + '/players/' + currentPlayer).remove();
+            }
+        });
+
+    </script>
+</body>
+</html>
